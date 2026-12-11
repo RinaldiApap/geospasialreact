@@ -11,9 +11,18 @@ import {
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
-import { formatAreaValue, useGeo } from '@/context/GeoContext';
+import { formatAreaValue, useGeo, type AreaUnit } from '@/context/GeoContext';
 import { TALIABU_STATS } from '@/data/taliabuStats';
 
 type BasemapMode = 'darkgrid' | 'darkstreets' | 'satellite';
@@ -268,15 +277,16 @@ function buildInitialStyle(): StyleSpecification {
         id: 'base-satellite',
         type: 'raster',
         source: 'esri-sat',
-        layout: { visibility: 'none' },
+        layout: { visibility: 'visible' },
         paint: {
-          'raster-opacity': 0.85,
+          'raster-opacity': 0.92,
         },
       },
       {
         id: 'kabupaten-land-base',
         type: 'fill',
         source: 'admin-kabupaten',
+        layout: { visibility: 'none' },
         paint: {
           'fill-color': '#0C2634',
           'fill-opacity': 0.92,
@@ -308,7 +318,7 @@ function buildInitialStyle(): StyleSpecification {
             KEC_DARK_PALETTE.lede,
             '#0F3D4C',
           ],
-          'fill-opacity': 0.72,
+          'fill-opacity': 0.24,
         },
       },
       {
@@ -556,9 +566,13 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<Popup | null>(null);
 
-  const { unit, is3D, setIs3D, sidebarOpen, themeMode, palette } = useGeo();
+  const { unit, setUnit, is3D, setIs3D, sidebarOpen, themeMode, palette } = useGeo();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 860;
+  const isMobile = width < 640;
 
-  const [basemap, setBasemap] = useState<BasemapMode>('darkgrid');
+  const [basemap, setBasemap] = useState<BasemapMode>('satellite');
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [exaggeration, setExaggeration] = useState(2.8);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('eksplorasi');
   const [activeLevel, setActiveLevel] = useState<AdminLevel>('kabupaten');
@@ -585,6 +599,7 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
   });
 
   const [searchIndex, setSearchIndex] = useState<SearchItem[]>([]);
+  const mapLoadedRef = useRef(false);
   const kabFeatureRef = useRef<any>(null);
   const kecFeaturesRef = useRef<any[]>([]);
   const desaFeaturesRef = useRef<any[]>([]);
@@ -600,6 +615,8 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
   unitRef.current = unit;
   const themeModeRef = useRef(themeMode);
   themeModeRef.current = themeMode;
+  const basemapRef = useRef(basemap);
+  basemapRef.current = basemap;
   const resetFnRef = useRef<() => void>(() => {});
 
   const getPopupColors = () =>
@@ -1018,6 +1035,63 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
     [showPopupAt]
   );
 
+  const syncMapVisuals = useCallback(
+    (map: MapLibreMap, mode: BasemapMode, theme: 'dark' | 'light') => {
+      if (!map.getLayer('background-ocean')) return;
+      const isDark = theme === 'dark';
+
+      map.setPaintProperty('background-ocean', 'background-color', isDark ? '#131820' : '#E1F0F8');
+      map.setPaintProperty('kabupaten-land-base', 'fill-color', isDark ? '#0C2634' : '#EEF6EC');
+      map.setPaintProperty('admin-kecamatan-fill', 'fill-color', buildKecFillExpr(theme));
+      map.setPaintProperty('admin-kecamatan-line', 'line-color', isDark ? '#2DD4BF' : '#0F766E');
+      map.setPaintProperty('admin-desa-line', 'line-color', isDark ? '#FDE047' : '#0F766E');
+      map.setPaintProperty('admin-desa-labels', 'text-color', isDark ? '#FEF08A' : '#0F172A');
+      map.setPaintProperty(
+        'admin-desa-labels',
+        'text-halo-color',
+        isDark ? '#0B1320' : '#FFFFFF'
+      );
+      map.setPaintProperty('admin-kabupaten-line', 'line-color', isDark ? '#67E8F9' : '#0F172A');
+      map.setPaintProperty('admin-kecamatan-labels', 'text-color', isDark ? '#F8FAFC' : '#0F172A');
+      map.setPaintProperty(
+        'admin-kecamatan-labels',
+        'text-halo-color',
+        isDark ? '#0B1320' : '#FFFFFF'
+      );
+      map.setPaintProperty('poi-points', 'text-color', isDark ? '#F1F5F9' : '#0F172A');
+      map.setPaintProperty('poi-points', 'text-halo-color', isDark ? '#0B1320' : '#FFFFFF');
+      map.setPaintProperty(
+        'taliabu-hillshade',
+        'hillshade-shadow-color',
+        isDark ? '#020617' : '#334155'
+      );
+      map.setPaintProperty(
+        'taliabu-hillshade',
+        'hillshade-highlight-color',
+        isDark ? '#2DD4BF' : '#FFFBEB'
+      );
+
+      if (mode === 'darkgrid') {
+        map.setLayoutProperty('base-osm-streets', 'visibility', 'none');
+        map.setLayoutProperty('base-satellite', 'visibility', 'none');
+        map.setLayoutProperty('kabupaten-land-base', 'visibility', 'visible');
+        map.setPaintProperty('admin-kecamatan-fill', 'fill-opacity', isDark ? 0.72 : 0.22);
+      } else if (mode === 'darkstreets') {
+        map.setLayoutProperty('base-osm-streets', 'visibility', 'visible');
+        map.setPaintProperty('base-osm-streets', 'raster-opacity', isDark ? 0.45 : 0.85);
+        map.setLayoutProperty('base-satellite', 'visibility', 'none');
+        map.setLayoutProperty('kabupaten-land-base', 'visibility', 'none');
+        map.setPaintProperty('admin-kecamatan-fill', 'fill-opacity', isDark ? 0.42 : 0.16);
+      } else {
+        map.setLayoutProperty('base-osm-streets', 'visibility', 'none');
+        map.setLayoutProperty('base-satellite', 'visibility', 'visible');
+        map.setLayoutProperty('kabupaten-land-base', 'visibility', 'none');
+        map.setPaintProperty('admin-kecamatan-fill', 'fill-opacity', 0.24);
+      }
+    },
+    []
+  );
+
   // Initialize MapLibre once
   useEffect(() => {
     const container = containerRef.current;
@@ -1062,6 +1136,8 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
 
     map.on('load', async () => {
       if (cancelled) return;
+      mapLoadedRef.current = true;
+      syncMapVisuals(map, basemapRef.current, themeModeRef.current);
 
       map.addImage('pin-gov', makePinIcon('#7C3AED', '🏛'), { pixelRatio: 2 });
       map.addImage('pin-health', makePinIcon('#EF4444', '+'), { pixelRatio: 2 });
@@ -1268,6 +1344,7 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
 
     return () => {
       cancelled = true;
+      mapLoadedRef.current = false;
       closePopup();
       map.remove();
       mapRef.current = null;
@@ -1278,83 +1355,30 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
     openElevationPopup,
     openKabupatenPopup,
     openPoiPopup,
+    syncMapVisuals,
     zoomToDesa,
     zoomToKecamatan,
   ]);
 
-  // Resize MapLibre smoothly when sidebar collapses/expands
+  // Resize MapLibre smoothly when sidebar collapses/expands or screen resizes
   useEffect(() => {
     const timer = setTimeout(() => {
       mapRef.current?.resize();
     }, 60);
     return () => clearTimeout(timer);
-  }, [sidebarOpen]);
+  }, [sidebarOpen, isCompact, mobileSheetOpen]);
 
-  // Sync Basemap & Dark/Light Theme on MapLibre layers
+  // Sync Basemap & Dark/Light Theme on MapLibre layers (never gated on isStyleLoaded!)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-
-    const isDark = themeMode === 'dark';
-
-    map.setPaintProperty('background-ocean', 'background-color', isDark ? '#131820' : '#E1F0F8');
-    map.setPaintProperty(
-      'kabupaten-land-base',
-      'fill-color',
-      isDark ? '#0C2634' : '#EEF6EC'
-    );
-    map.setPaintProperty('admin-kecamatan-fill', 'fill-color', buildKecFillExpr(themeMode));
-    map.setPaintProperty('admin-kecamatan-line', 'line-color', isDark ? '#2DD4BF' : '#0F766E');
-    map.setPaintProperty('admin-desa-line', 'line-color', isDark ? '#FDE047' : '#0F766E');
-    map.setPaintProperty('admin-desa-labels', 'text-color', isDark ? '#FEF08A' : '#0F172A');
-    map.setPaintProperty(
-      'admin-desa-labels',
-      'text-halo-color',
-      isDark ? '#0B1320' : '#FFFFFF'
-    );
-    map.setPaintProperty('admin-kabupaten-line', 'line-color', isDark ? '#67E8F9' : '#0F172A');
-    map.setPaintProperty('admin-kecamatan-labels', 'text-color', isDark ? '#F8FAFC' : '#0F172A');
-    map.setPaintProperty(
-      'admin-kecamatan-labels',
-      'text-halo-color',
-      isDark ? '#0B1320' : '#FFFFFF'
-    );
-    map.setPaintProperty('poi-points', 'text-color', isDark ? '#F1F5F9' : '#0F172A');
-    map.setPaintProperty('poi-points', 'text-halo-color', isDark ? '#0B1320' : '#FFFFFF');
-    map.setPaintProperty(
-      'taliabu-hillshade',
-      'hillshade-shadow-color',
-      isDark ? '#020617' : '#334155'
-    );
-    map.setPaintProperty(
-      'taliabu-hillshade',
-      'hillshade-highlight-color',
-      isDark ? '#2DD4BF' : '#FFFBEB'
-    );
-
-    if (basemap === 'darkgrid') {
-      map.setLayoutProperty('base-osm-streets', 'visibility', 'none');
-      map.setLayoutProperty('base-satellite', 'visibility', 'none');
-      map.setLayoutProperty('kabupaten-land-base', 'visibility', 'visible');
-      map.setPaintProperty('admin-kecamatan-fill', 'fill-opacity', isDark ? 0.72 : 0.22);
-    } else if (basemap === 'darkstreets') {
-      map.setLayoutProperty('base-osm-streets', 'visibility', 'visible');
-      map.setPaintProperty('base-osm-streets', 'raster-opacity', isDark ? 0.45 : 0.85);
-      map.setLayoutProperty('base-satellite', 'visibility', 'none');
-      map.setLayoutProperty('kabupaten-land-base', 'visibility', 'none');
-      map.setPaintProperty('admin-kecamatan-fill', 'fill-opacity', isDark ? 0.42 : 0.16);
-    } else {
-      map.setLayoutProperty('base-osm-streets', 'visibility', 'none');
-      map.setLayoutProperty('base-satellite', 'visibility', 'visible');
-      map.setLayoutProperty('kabupaten-land-base', 'visibility', 'none');
-      map.setPaintProperty('admin-kecamatan-fill', 'fill-opacity', 0.24);
-    }
-  }, [basemap, themeMode]);
+    if (!map || !mapLoadedRef.current) return;
+    syncMapVisuals(map, basemap, themeMode);
+  }, [basemap, themeMode, syncMapVisuals]);
 
   // Sync 2D / 3D Mode (smooth terrain mesh so desa/kecamatan lines drape visibly on top)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !mapLoadedRef.current) return;
 
     if (map.getLayer('elevation-extrusion')) {
       map.setLayoutProperty('elevation-extrusion', 'visibility', 'none');
@@ -1392,7 +1416,7 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
   // Sync POI & Vector Filters
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !mapLoadedRef.current) return;
 
     const allowedCats: string[] = [];
     if (filters.pemerintahan) allowedCats.push('pemerintahan');
@@ -1462,6 +1486,7 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
 
   const handleSelectSearch = (item: SearchItem) => {
     setShowSearchResults(false);
+    setMobileSheetOpen(false);
     setSearchQuery(item.title);
     if (item.kind === 'kabupaten') {
       resetToKabupaten();
@@ -1515,363 +1540,427 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
     ? `${selectedKec.jumlah_desa} desa`
     : `${fmtDec(TALIABU_STATS.kabupaten.kepadatan, 1)}/km²`;
 
-  return (
-    <View style={[styles.layoutRow, { backgroundColor: palette.bgPage }]}>
-      {/* Left Docked Sidebar matching GeospasialRust */}
-      {sidebarOpen && (
+  const renderSearchBox = () => (
+    <View style={styles.sidebarSearchWrap}>
+      <View
+        style={[
+          styles.searchCard,
+          isCompact && styles.searchCardMobile,
+          { backgroundColor: isCompact ? palette.bgCard : palette.bgElevated, borderColor: palette.border },
+        ]}>
+        <Ionicons name="search" size={16} color={palette.textMuted} />
+        <TextInput
+          value={searchQuery}
+          onChangeText={(txt) => {
+            setSearchQuery(txt);
+            setShowSearchResults(true);
+          }}
+          onFocus={() => setShowSearchResults(true)}
+          placeholder="Cari kecamatan, desa, RSUD, kantor..."
+          placeholderTextColor={palette.textMuted}
+          style={[styles.searchInput, { color: palette.textPrimary }]}
+        />
+        {searchQuery.length > 0 ? (
+          <Pressable
+            onPress={() => {
+              setSearchQuery('');
+              setShowSearchResults(false);
+            }}>
+            <Ionicons name="close-circle" size={17} color={palette.textMuted} />
+          </Pressable>
+        ) : isCompact ? (
+          <Pressable
+            onPress={() => {
+              setSidebarTab('layers');
+              setMobileSheetOpen(true);
+            }}
+            style={styles.searchActionBtn}>
+            <Ionicons name="layers-outline" size={17} color={palette.accentBright} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      {showSearchResults && filteredSearch.length > 0 && (
         <View
           style={[
-            styles.sidebar,
-            { backgroundColor: palette.bgSurface, borderRightColor: palette.border },
+            styles.searchDropdown,
+            { backgroundColor: palette.bgCard, borderColor: palette.borderAccent },
           ]}>
-          {/* Search Input */}
-          <View style={styles.sidebarSearchWrap}>
-            <View
-              style={[
-                styles.searchCard,
-                { backgroundColor: palette.bgElevated, borderColor: palette.border },
-              ]}>
-              <Ionicons name="search" size={15} color={palette.textMuted} />
-              <TextInput
-                value={searchQuery}
-                onChangeText={(txt) => {
-                  setSearchQuery(txt);
-                  setShowSearchResults(true);
-                }}
-                onFocus={() => setShowSearchResults(true)}
-                placeholder="Cari kabupaten, kecamatan, kota, desa..."
-                placeholderTextColor={palette.textMuted}
-                style={[styles.searchInput, { color: palette.textPrimary }]}
-              />
-              {searchQuery.length > 0 && (
-                <Pressable
-                  onPress={() => {
-                    setSearchQuery('');
-                    setShowSearchResults(false);
-                  }}>
-                  <Ionicons name="close-circle" size={16} color={palette.textMuted} />
-                </Pressable>
-              )}
-            </View>
+          <ScrollView style={{ maxHeight: 230 }}>
+            {filteredSearch.map((item) => (
+              <Pressable
+                key={item.id}
+                onPress={() => handleSelectSearch(item)}
+                style={({ pressed }) => [
+                  styles.searchItem,
+                  { borderBottomColor: palette.border },
+                  pressed && { backgroundColor: palette.bgElevated },
+                ]}>
+                <Text style={[styles.searchItemTitle, { color: palette.textPrimary }]}>
+                  {item.title}
+                </Text>
+                <Text style={[styles.searchItemSub, { color: palette.textMuted }]}>
+                  {item.subtitle}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+    </View>
+  );
 
-            {showSearchResults && filteredSearch.length > 0 && (
+  const renderPanelContent = () => (
+    <>
+      {/* Sidebar Sub-tabs: Eksplorasi Wilayah | Layer RBI-50K */}
+      <View
+        style={[
+          styles.sidebarTabs,
+          { backgroundColor: palette.bgElevated, borderColor: palette.border },
+        ]}>
+        <Pressable
+          onPress={() => setSidebarTab('eksplorasi')}
+          style={[
+            styles.sidebarTabBtn,
+            sidebarTab === 'eksplorasi' && { backgroundColor: palette.bgCard },
+          ]}>
+          <Text
+            style={[
+              styles.sidebarTabText,
+              { color: sidebarTab === 'eksplorasi' ? palette.textPrimary : palette.textMuted },
+              sidebarTab === 'eksplorasi' && { fontWeight: '700' },
+            ]}>
+            Eksplorasi Wilayah
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setSidebarTab('layers')}
+          style={[
+            styles.sidebarTabBtn,
+            sidebarTab === 'layers' && { backgroundColor: palette.bgCard },
+          ]}>
+          <Text
+            style={[
+              styles.sidebarTabText,
+              { color: sidebarTab === 'layers' ? palette.textPrimary : palette.textMuted },
+              sidebarTab === 'layers' && { fontWeight: '700' },
+            ]}>
+            Layer RBI-50K
+          </Text>
+        </Pressable>
+      </View>
+
+      {sidebarTab === 'eksplorasi' ? (
+        <ScrollView style={styles.sidebarScroll} contentContainerStyle={styles.sidebarScrollInner}>
+          {/* Active Region Card */}
+          <View
+            style={[
+              styles.activeRegionCard,
+              { backgroundColor: palette.bgElevated, borderColor: palette.borderAccent },
+            ]}>
+            <View style={styles.activeRegionTop}>
+              <Text style={[styles.activeRegionEyebrow, { color: palette.accentBright }]}>
+                {activeRegionLabel}
+              </Text>
+              <Text style={[styles.activeRegionBadge, { color: palette.textMuted }]}>
+                {activeBadge}
+              </Text>
+            </View>
+            <Text style={[styles.activeRegionName, { color: palette.textPrimary }]}>
+              {activeRegionName}
+            </Text>
+
+            <View style={styles.activeStatRow}>
               <View
                 style={[
-                  styles.searchDropdown,
-                  { backgroundColor: palette.bgCard, borderColor: palette.borderAccent },
+                  styles.activeStatBox,
+                  { backgroundColor: palette.bgSurface, borderColor: palette.border },
                 ]}>
-                <ScrollView style={{ maxHeight: 230 }}>
-                  {filteredSearch.map((item) => (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => handleSelectSearch(item)}
-                      style={({ pressed }) => [
-                        styles.searchItem,
-                        { borderBottomColor: palette.border },
-                        pressed && { backgroundColor: palette.bgElevated },
-                      ]}>
-                      <Text style={[styles.searchItemTitle, { color: palette.textPrimary }]}>
-                        {item.title}
-                      </Text>
-                      <Text style={[styles.searchItemSub, { color: palette.textMuted }]}>
-                        {item.subtitle}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
+                <Text style={[styles.activeStatLabel, { color: palette.textMuted }]}>Penduduk</Text>
+                <Text style={[styles.activeStatPop, { color: palette.popAccent }]}>
+                  {fmtInt(activePopulation)} jiwa
+                </Text>
               </View>
+              <View
+                style={[
+                  styles.activeStatBox,
+                  { backgroundColor: palette.bgSurface, borderColor: palette.border },
+                ]}>
+                <Text style={[styles.activeStatLabel, { color: palette.textMuted }]}>
+                  Luas Wilayah
+                </Text>
+                <Text style={[styles.activeStatArea, { color: palette.accentBright }]}>
+                  {formatAreaValue(activeAreaKm2, unit)}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          {/* List Header */}
+          <View style={styles.listHeaderRow}>
+            <Text style={[styles.listHeaderTitle, { color: palette.textSecondary }]}>
+              {selectedKec
+                ? `DESA & KOTA (${activeKecDesaList.length})`
+                : '8 KECAMATAN PULAU TALIABU'}
+            </Text>
+            {selectedKec ? (
+              <Pressable
+                onPress={() => {
+                  resetToKabupaten();
+                  if (isCompact) setMobileSheetOpen(false);
+                }}>
+                <Text style={[styles.listHeaderAction, { color: palette.accentBright }]}>
+                  ← Semua Kec.
+                </Text>
+              </Pressable>
+            ) : (
+              <Text style={[styles.listHeaderHint, { color: palette.textMuted }]}>
+                Klik untuk zoom
+              </Text>
             )}
           </View>
 
-          {/* Sidebar Sub-tabs: Eksplorasi Wilayah | Layer RBI-50K */}
-          <View
-            style={[
-              styles.sidebarTabs,
-              { backgroundColor: palette.bgElevated, borderColor: palette.border },
-            ]}>
-            <Pressable
-              onPress={() => setSidebarTab('eksplorasi')}
-              style={[
-                styles.sidebarTabBtn,
-                sidebarTab === 'eksplorasi' && { backgroundColor: palette.bgCard },
-              ]}>
-              <Text
-                style={[
-                  styles.sidebarTabText,
-                  { color: sidebarTab === 'eksplorasi' ? palette.textPrimary : palette.textMuted },
-                  sidebarTab === 'eksplorasi' && { fontWeight: '700' },
-                ]}>
-                Eksplorasi Wilayah
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setSidebarTab('layers')}
-              style={[
-                styles.sidebarTabBtn,
-                sidebarTab === 'layers' && { backgroundColor: palette.bgCard },
-              ]}>
-              <Text
-                style={[
-                  styles.sidebarTabText,
-                  { color: sidebarTab === 'layers' ? palette.textPrimary : palette.textMuted },
-                  sidebarTab === 'layers' && { fontWeight: '700' },
-                ]}>
-                Layer RBI-50K
-              </Text>
-            </Pressable>
-          </View>
-
-          {sidebarTab === 'eksplorasi' ? (
-            <ScrollView style={styles.sidebarScroll} contentContainerStyle={styles.sidebarScrollInner}>
-              {/* Active Region Card */}
-              <View
-                style={[
-                  styles.activeRegionCard,
-                  { backgroundColor: palette.bgElevated, borderColor: palette.borderAccent },
-                ]}>
-                <View style={styles.activeRegionTop}>
-                  <Text style={[styles.activeRegionEyebrow, { color: palette.accentBright }]}>
-                    {activeRegionLabel}
-                  </Text>
-                  <Text style={[styles.activeRegionBadge, { color: palette.textMuted }]}>
-                    {activeBadge}
-                  </Text>
-                </View>
-                <Text style={[styles.activeRegionName, { color: palette.textPrimary }]}>
-                  {activeRegionName}
-                </Text>
-
-                <View style={styles.activeStatRow}>
-                  <View
-                    style={[
-                      styles.activeStatBox,
-                      { backgroundColor: palette.bgSurface, borderColor: palette.border },
+          {/* Region List */}
+          <View style={styles.regionList}>
+            {selectedKec
+              ? activeKecDesaList.map((d) => {
+                  const isSel = selectedDesa?.id === d.id;
+                  return (
+                    <Pressable
+                      key={d.id}
+                      onPress={() => {
+                        zoomToDesa(d);
+                        if (isCompact) setMobileSheetOpen(false);
+                      }}
+                      style={({ pressed }) => [
+                        styles.regionRow,
+                        {
+                          backgroundColor: palette.bgElevated,
+                          borderColor: isSel ? palette.accentBright : palette.border,
+                        },
+                        pressed && { opacity: 0.85 },
+                      ]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.regionRowTitle, { color: palette.textPrimary }]}>
+                          {d.nama}
+                        </Text>
+                        <Text style={[styles.regionRowSub, { color: palette.textMuted }]}>
+                          {d.tipe} · {fmtDec(d.elevasi_m, 0)} m dpl
+                        </Text>
+                      </View>
+                      <View style={styles.regionRowRight}>
+                        <Text style={[styles.regionRowArea, { color: palette.accentBright }]}>
+                          {formatAreaValue(d.luas_km2, unit)}
+                        </Text>
+                        <Text style={[styles.regionRowPop, { color: palette.popAccent }]}>
+                          {fmtInt(d.penduduk)} jiwa
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })
+              : TALIABU_STATS.kecamatan.map((k) => (
+                  <Pressable
+                    key={k.id}
+                    onPress={() => {
+                      zoomToKecamatan(k);
+                      if (isCompact) setMobileSheetOpen(false);
+                    }}
+                    style={({ pressed }) => [
+                      styles.regionRow,
+                      { backgroundColor: palette.bgElevated, borderColor: palette.border },
+                      pressed && { opacity: 0.85 },
                     ]}>
-                    <Text style={[styles.activeStatLabel, { color: palette.textMuted }]}>
-                      Penduduk
-                    </Text>
-                    <Text style={[styles.activeStatPop, { color: palette.popAccent }]}>
-                      {fmtInt(activePopulation)} jiwa
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.activeStatBox,
-                      { backgroundColor: palette.bgSurface, borderColor: palette.border },
-                    ]}>
-                    <Text style={[styles.activeStatLabel, { color: palette.textMuted }]}>
-                      Luas Wilayah
-                    </Text>
-                    <Text style={[styles.activeStatArea, { color: palette.accentBright }]}>
-                      {formatAreaValue(activeAreaKm2, unit)}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* List Header */}
-              <View style={styles.listHeaderRow}>
-                <Text style={[styles.listHeaderTitle, { color: palette.textSecondary }]}>
-                  {selectedKec
-                    ? `DESA & KOTA (${activeKecDesaList.length})`
-                    : '8 KECAMATAN PULAU TALIABU'}
-                </Text>
-                {selectedKec ? (
-                  <Pressable onPress={resetToKabupaten}>
-                    <Text style={[styles.listHeaderAction, { color: palette.accentBright }]}>
-                      ← Semua Kec.
-                    </Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.regionRowTitle, { color: palette.textPrimary }]}>
+                        Kec. {k.nama}
+                      </Text>
+                      <Text style={[styles.regionRowSub, { color: palette.textMuted }]}>
+                        Kota {k.ibukota} · {k.jumlah_desa} desa
+                      </Text>
+                    </View>
+                    <View style={styles.regionRowRight}>
+                      <Text style={[styles.regionRowArea, { color: palette.accentBright }]}>
+                        {formatAreaValue(k.luas_rbi_km2, unit)}
+                      </Text>
+                      <Text style={[styles.regionRowPop, { color: palette.popAccent }]}>
+                        {fmtInt(k.penduduk)} jiwa
+                      </Text>
+                    </View>
                   </Pressable>
-                ) : (
-                  <Text style={[styles.listHeaderHint, { color: palette.textMuted }]}>
-                    Klik untuk zoom
-                  </Text>
-                )}
-              </View>
-
-              {/* Region List */}
-              <View style={styles.regionList}>
-                {selectedKec
-                  ? activeKecDesaList.map((d) => {
-                      const isSel = selectedDesa?.id === d.id;
-                      return (
-                        <Pressable
-                          key={d.id}
-                          onPress={() => zoomToDesa(d)}
-                          style={({ pressed }) => [
-                            styles.regionRow,
-                            {
-                              backgroundColor: palette.bgElevated,
-                              borderColor: isSel ? palette.accentBright : palette.border,
-                            },
-                            pressed && { opacity: 0.85 },
-                          ]}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.regionRowTitle, { color: palette.textPrimary }]}>
-                              {d.nama}
-                            </Text>
-                            <Text style={[styles.regionRowSub, { color: palette.textMuted }]}>
-                              {d.tipe} · {fmtDec(d.elevasi_m, 0)} m dpl
-                            </Text>
-                          </View>
-                          <View style={styles.regionRowRight}>
-                            <Text style={[styles.regionRowArea, { color: palette.accentBright }]}>
-                              {formatAreaValue(d.luas_km2, unit)}
-                            </Text>
-                            <Text style={[styles.regionRowPop, { color: palette.popAccent }]}>
-                              {fmtInt(d.penduduk)} jiwa
-                            </Text>
-                          </View>
-                        </Pressable>
-                      );
-                    })
-                  : TALIABU_STATS.kecamatan.map((k) => (
-                      <Pressable
-                        key={k.id}
-                        onPress={() => zoomToKecamatan(k)}
-                        style={({ pressed }) => [
-                          styles.regionRow,
-                          { backgroundColor: palette.bgElevated, borderColor: palette.border },
-                          pressed && { opacity: 0.85 },
-                        ]}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.regionRowTitle, { color: palette.textPrimary }]}>
-                            Kec. {k.nama}
-                          </Text>
-                          <Text style={[styles.regionRowSub, { color: palette.textMuted }]}>
-                            Kota {k.ibukota} · {k.jumlah_desa} desa
-                          </Text>
-                        </View>
-                        <View style={styles.regionRowRight}>
-                          <Text style={[styles.regionRowArea, { color: palette.accentBright }]}>
-                            {formatAreaValue(k.luas_rbi_km2, unit)}
-                          </Text>
-                          <Text style={[styles.regionRowPop, { color: palette.popAccent }]}>
-                            {fmtInt(k.penduduk)} jiwa
-                          </Text>
-                        </View>
-                      </Pressable>
-                    ))}
-              </View>
-            </ScrollView>
-          ) : (
-            <ScrollView style={styles.sidebarScroll} contentContainerStyle={styles.sidebarScrollInner}>
+                ))}
+          </View>
+        </ScrollView>
+      ) : (
+        <ScrollView style={styles.sidebarScroll} contentContainerStyle={styles.sidebarScrollInner}>
+          {isMobile && (
+            <>
               <Text style={[styles.layerSectionLabel, { color: palette.textSecondary }]}>
-                GAYA PETA DASAR
+                SATUAN LUAS WILAYAH
               </Text>
-              <View style={styles.basemapGroup}>
+              <View style={styles.exagRow}>
                 {(
                   [
-                    ['darkgrid', 'Solid Topografi RBI'],
-                    ['darkstreets', 'Peta Jalan (OSM)'],
-                    ['satellite', 'Citra Satelit (Esri)'],
-                  ] as [BasemapMode, string][]
-                ).map(([m, lbl]) => (
+                    ['km2', 'km²'],
+                    ['ha', 'Hektar'],
+                    ['m2', 'm²'],
+                  ] as [AreaUnit, string][]
+                ).map(([val, lbl]) => (
                   <Pressable
-                    key={m}
-                    onPress={() => setBasemap(m)}
+                    key={val}
+                    onPress={() => setUnit(val)}
                     style={[
-                      styles.basemapBtn,
+                      styles.exagBtn,
                       {
-                        backgroundColor:
-                          basemap === m ? `${palette.accent}22` : palette.bgElevated,
-                        borderColor: basemap === m ? palette.accent : palette.border,
+                        backgroundColor: unit === val ? palette.accent : palette.bgElevated,
+                        borderColor: unit === val ? palette.accentBright : palette.border,
                       },
                     ]}>
                     <Text
                       style={[
-                        styles.basemapBtnText,
-                        { color: basemap === m ? palette.accentBright : palette.textSecondary },
-                        basemap === m && { fontWeight: '700' },
+                        styles.exagText,
+                        { color: unit === val ? palette.accentTextOn : palette.textMuted },
                       ]}>
                       {lbl}
                     </Text>
                   </Pressable>
                 ))}
               </View>
-
-              {is3D && (
-                <>
-                  <Text
-                    style={[
-                      styles.layerSectionLabel,
-                      { color: palette.textSecondary, marginTop: 14 },
-                    ]}>
-                    TONJOLAN KONTUR 3D (EXAGGERATION)
-                  </Text>
-                  <View style={styles.exagRow}>
-                    {[2.0, 2.8, 3.8].map((v) => (
-                      <Pressable
-                        key={v}
-                        onPress={() => setExaggeration(v)}
-                        style={[
-                          styles.exagBtn,
-                          {
-                            backgroundColor:
-                              exaggeration === v ? palette.accent : palette.bgElevated,
-                            borderColor: exaggeration === v ? palette.accentBright : palette.border,
-                          },
-                        ]}>
-                        <Text
-                          style={[
-                            styles.exagText,
-                            { color: exaggeration === v ? palette.accentTextOn : palette.textMuted },
-                          ]}>
-                          {v}x
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                </>
-              )}
-
-              <Text
-                style={[styles.layerSectionLabel, { color: palette.textSecondary, marginTop: 14 }]}>
-                LAYER RBI-50K
-              </Text>
-              <View style={styles.switchList}>
-                <LayerSwitch
-                  label="Garis Kontur (100 m)"
-                  value={filters.kontur}
-                  onChange={() => toggleFilter('kontur')}
-                />
-                <LayerSwitch
-                  label="Zona Dataran Tinggi & Rendah"
-                  value={filters.dataran}
-                  onChange={() => toggleFilter('dataran')}
-                />
-                <LayerSwitch
-                  label="Jaringan Jalan & Sungai"
-                  value={filters.jalanSungai}
-                  onChange={() => toggleFilter('jalanSungai')}
-                />
-                <LayerSwitch
-                  label="Permukiman & Danau"
-                  value={filters.permukiman}
-                  onChange={() => toggleFilter('permukiman')}
-                />
-                <LayerSwitch
-                  label="Kantor Pemerintah & Pelabuhan"
-                  value={filters.pemerintahan}
-                  onChange={() => toggleFilter('pemerintahan')}
-                />
-                <LayerSwitch
-                  label="RSUD Bobong & 8 Puskesmas"
-                  value={filters.kesehatan}
-                  onChange={() => toggleFilter('kesehatan')}
-                />
-                <LayerSwitch
-                  label="Gunung & Bukit"
-                  value={filters.gunungBukit}
-                  onChange={() => toggleFilter('gunungBukit')}
-                />
-              </View>
-            </ScrollView>
+            </>
           )}
+
+          <Text
+            style={[
+              styles.layerSectionLabel,
+              { color: palette.textSecondary, marginTop: isMobile ? 10 : 0 },
+            ]}>
+            GAYA PETA DASAR
+          </Text>
+          <View style={styles.basemapGroup}>
+            {(
+              [
+                ['satellite', 'Citra Satelit (Esri)'],
+                ['darkgrid', 'Solid Topografi RBI'],
+                ['darkstreets', 'Peta Jalan (OSM)'],
+              ] as [BasemapMode, string][]
+            ).map(([m, lbl]) => (
+              <Pressable
+                key={m}
+                onPress={() => setBasemap(m)}
+                style={[
+                  styles.basemapBtn,
+                  {
+                    backgroundColor: basemap === m ? `${palette.accent}22` : palette.bgElevated,
+                    borderColor: basemap === m ? palette.accent : palette.border,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.basemapBtnText,
+                    { color: basemap === m ? palette.accentBright : palette.textSecondary },
+                    basemap === m && { fontWeight: '700' },
+                  ]}>
+                  {lbl}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {is3D && (
+            <>
+              <Text
+                style={[
+                  styles.layerSectionLabel,
+                  { color: palette.textSecondary, marginTop: 12 },
+                ]}>
+                TONJOLAN KONTUR 3D (EXAGGERATION)
+              </Text>
+              <View style={styles.exagRow}>
+                {[2.0, 2.8, 3.8].map((v) => (
+                  <Pressable
+                    key={v}
+                    onPress={() => setExaggeration(v)}
+                    style={[
+                      styles.exagBtn,
+                      {
+                        backgroundColor: exaggeration === v ? palette.accent : palette.bgElevated,
+                        borderColor: exaggeration === v ? palette.accentBright : palette.border,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.exagText,
+                        { color: exaggeration === v ? palette.accentTextOn : palette.textMuted },
+                      ]}>
+                      {v}x
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          )}
+
+          <Text
+            style={[styles.layerSectionLabel, { color: palette.textSecondary, marginTop: 12 }]}>
+            LAYER RBI-50K
+          </Text>
+          <View style={styles.switchList}>
+            <LayerSwitch
+              label="Garis Kontur (100 m)"
+              value={filters.kontur}
+              onChange={() => toggleFilter('kontur')}
+            />
+            <LayerSwitch
+              label="Zona Dataran Tinggi & Rendah"
+              value={filters.dataran}
+              onChange={() => toggleFilter('dataran')}
+            />
+            <LayerSwitch
+              label="Jaringan Jalan & Sungai"
+              value={filters.jalanSungai}
+              onChange={() => toggleFilter('jalanSungai')}
+            />
+            <LayerSwitch
+              label="Permukiman & Danau"
+              value={filters.permukiman}
+              onChange={() => toggleFilter('permukiman')}
+            />
+            <LayerSwitch
+              label="Kantor Pemerintah & Pelabuhan"
+              value={filters.pemerintahan}
+              onChange={() => toggleFilter('pemerintahan')}
+            />
+            <LayerSwitch
+              label="RSUD Bobong & 8 Puskesmas"
+              value={filters.kesehatan}
+              onChange={() => toggleFilter('kesehatan')}
+            />
+            <LayerSwitch
+              label="Gunung & Bukit"
+              value={filters.gunungBukit}
+              onChange={() => toggleFilter('gunungBukit')}
+            />
+          </View>
+        </ScrollView>
+      )}
+    </>
+  );
+
+  return (
+    <View style={[styles.layoutRow, { backgroundColor: palette.bgPage }]}>
+      {/* Desktop Left Docked Sidebar */}
+      {!isCompact && sidebarOpen && (
+        <View
+          style={[
+            styles.sidebar,
+            { backgroundColor: palette.bgSurface, borderRightColor: palette.border },
+          ]}>
+          {renderSearchBox()}
+          {renderPanelContent()}
         </View>
       )}
 
-      {/* Right Main Map Canvas */}
+      {/* Main Map Canvas (Full screen on mobile/tablet, right column on desktop) */}
       <View
         style={[
           styles.mapContainer,
@@ -1887,71 +1976,88 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
           }}
         />
 
-        {/* Top Map Overlay: Breadcrumb + Google Maps-style Filter Pills */}
-        <View pointerEvents="box-none" style={styles.mapTopOverlay}>
-          <View
-            style={[
-              styles.breadcrumbBar,
-              { backgroundColor: palette.chipIdleBg, borderColor: palette.border },
-            ]}>
-            <Text style={[styles.crumbMuted, { color: palette.textMuted }]}>Maluku Utara</Text>
-            <Text style={[styles.crumbSlash, { color: palette.textMuted }]}>/</Text>
-            <Pressable
-              onPress={() => {
-                resetToKabupaten();
-                openKabupatenPopup();
-              }}
+        {/* Top Map Overlay: Mobile Search + Breadcrumb + Single-line Scrollable Google Maps Filter Chips */}
+        <View
+          pointerEvents="box-none"
+          style={[styles.mapTopOverlay, isCompact && styles.mapTopOverlayMobile]}>
+          {isCompact && renderSearchBox()}
+
+          {/* Breadcrumb (always shown on desktop, shown when drilled-in on compact mobile) */}
+          {(!isCompact || activeLevel !== 'kabupaten') && (
+            <View
               style={[
-                styles.crumbPill,
-                { backgroundColor: `${palette.accent}24`, borderColor: palette.borderAccent },
+                styles.breadcrumbBar,
+                { backgroundColor: palette.chipIdleBg, borderColor: palette.border },
               ]}>
-              <Text style={[styles.crumbPillText, { color: palette.accentBright }]}>
-                Kab. Pulau Taliabu
-              </Text>
-            </Pressable>
-
-            {selectedKec && (
-              <>
-                <Text style={[styles.crumbSlash, { color: palette.textMuted }]}>/</Text>
-                <Pressable
-                  onPress={() => zoomToKecamatan(selectedKec)}
-                  style={[
-                    styles.crumbPill,
-                    { backgroundColor: `${palette.accent}24`, borderColor: palette.borderAccent },
-                  ]}>
-                  <Text style={[styles.crumbPillText, { color: palette.accentBright }]}>
-                    Kec. {selectedKec.nama}
+              {!isCompact && (
+                <>
+                  <Text style={[styles.crumbMuted, { color: palette.textMuted }]}>
+                    Maluku Utara
                   </Text>
-                </Pressable>
-              </>
-            )}
-
-            {selectedDesa && (
-              <>
-                <Text style={[styles.crumbSlash, { color: palette.textMuted }]}>/</Text>
-                <View
-                  style={[
-                    styles.crumbPill,
-                    { backgroundColor: `${palette.accent}24`, borderColor: palette.borderAccent },
-                  ]}>
-                  <Text style={[styles.crumbPillText, { color: palette.accentBright }]}>
-                    {selectedDesa.nama}
-                  </Text>
-                </View>
-              </>
-            )}
-
-            {activeLevel !== 'kabupaten' && (
+                  <Text style={[styles.crumbSlash, { color: palette.textMuted }]}>/</Text>
+                </>
+              )}
               <Pressable
-                onPress={resetToKabupaten}
-                style={[styles.resetPill, { backgroundColor: palette.accent }]}>
-                <Ionicons name="refresh" size={11} color={palette.accentTextOn} />
-                <Text style={[styles.resetPillText, { color: palette.accentTextOn }]}>Reset</Text>
+                onPress={() => {
+                  resetToKabupaten();
+                  openKabupatenPopup();
+                }}
+                style={[
+                  styles.crumbPill,
+                  { backgroundColor: `${palette.accent}24`, borderColor: palette.borderAccent },
+                ]}>
+                <Text style={[styles.crumbPillText, { color: palette.accentBright }]}>
+                  Kab. Pulau Taliabu
+                </Text>
               </Pressable>
-            )}
-          </View>
 
-          <View style={styles.filterPillsRow}>
+              {selectedKec && (
+                <>
+                  <Text style={[styles.crumbSlash, { color: palette.textMuted }]}>/</Text>
+                  <Pressable
+                    onPress={() => zoomToKecamatan(selectedKec)}
+                    style={[
+                      styles.crumbPill,
+                      { backgroundColor: `${palette.accent}24`, borderColor: palette.borderAccent },
+                    ]}>
+                    <Text style={[styles.crumbPillText, { color: palette.accentBright }]}>
+                      Kec. {selectedKec.nama}
+                    </Text>
+                  </Pressable>
+                </>
+              )}
+
+              {selectedDesa && (
+                <>
+                  <Text style={[styles.crumbSlash, { color: palette.textMuted }]}>/</Text>
+                  <View
+                    style={[
+                      styles.crumbPill,
+                      { backgroundColor: `${palette.accent}24`, borderColor: palette.borderAccent },
+                    ]}>
+                    <Text style={[styles.crumbPillText, { color: palette.accentBright }]}>
+                      {selectedDesa.nama}
+                    </Text>
+                  </View>
+                </>
+              )}
+
+              {activeLevel !== 'kabupaten' && (
+                <Pressable
+                  onPress={resetToKabupaten}
+                  style={[styles.resetPill, { backgroundColor: palette.accent }]}>
+                  <Ionicons name="refresh" size={11} color={palette.accentTextOn} />
+                  <Text style={[styles.resetPillText, { color: palette.accentTextOn }]}>Reset</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+
+          {/* Google Maps-style Horizontal Scrollable Filter Chips */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterPillsScroll}>
             <FilterPill
               active={filters.pemerintahan}
               activeBg="#6D28D9"
@@ -1987,24 +2093,30 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
               label="Gunung & Bukit"
               onPress={() => toggleFilter('gunungBukit')}
             />
+          </ScrollView>
+        </View>
+
+        {/* Bottom-Left Status Pill (Desktop & Tablet only so mobile stays clean) */}
+        {!isCompact && (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.statusPill,
+              { backgroundColor: palette.chipIdleBg, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.statusText, { color: palette.textSecondary }]}>
+              Pusat: {mapStats.lat.toFixed(4)}°, {mapStats.lon.toFixed(4)}° · Zoom{' '}
+              {mapStats.zoom.toFixed(1)} · Mode {is3D ? '3D' : '2D'} · RBI 1:50.000
+            </Text>
           </View>
-        </View>
+        )}
 
-        {/* Bottom-Left Status Pill */}
+        {/* Bottom-Right Map Quick Controls (positioned neatly above mobile bottom sheet) */}
         <View
-          pointerEvents="none"
           style={[
-            styles.statusPill,
-            { backgroundColor: palette.chipIdleBg, borderColor: palette.border },
+            styles.bottomRightControls,
+            isCompact && { bottom: mobileSheetOpen ? '54%' : 84 },
           ]}>
-          <Text style={[styles.statusText, { color: palette.textSecondary }]}>
-            Pusat: {mapStats.lat.toFixed(4)}°, {mapStats.lon.toFixed(4)}° · Zoom{' '}
-            {mapStats.zoom.toFixed(1)} · Mode {is3D ? '3D' : '2D'} · RBI 1:50.000
-          </Text>
-        </View>
-
-        {/* Bottom-Right Map Quick Controls (2D/3D, +, -, Fit) */}
-        <View style={styles.bottomRightControls}>
           <View
             style={[
               styles.miniModeToggle,
@@ -2061,6 +2173,46 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
             <Text style={[styles.fitBtnText, { color: palette.textSecondary }]}>Fit</Text>
           </Pressable>
         </View>
+
+        {/* Google Maps-style Mobile Bottom Sheet */}
+        {isCompact && (
+          <View
+            style={[
+              styles.mobileSheet,
+              mobileSheetOpen ? styles.mobileSheetExpanded : styles.mobileSheetCollapsed,
+              {
+                backgroundColor: palette.bgSurface,
+                borderTopColor: palette.border,
+              },
+            ]}>
+            <Pressable
+              onPress={() => setMobileSheetOpen((v) => !v)}
+              style={styles.mobileSheetHeader}>
+              <View style={[styles.sheetHandle, { backgroundColor: palette.textMuted }]} />
+              <View style={styles.mobileSheetSummaryRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.mobileSheetTitle, { color: palette.textPrimary }]}>
+                    {activeRegionName}
+                  </Text>
+                  <Text style={[styles.mobileSheetSub, { color: palette.textMuted }]}>
+                    {fmtInt(activePopulation)} jiwa · {formatAreaValue(activeAreaKm2, unit)}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.mobileSheetBadge,
+                    { backgroundColor: `${palette.accent}22`, borderColor: palette.borderAccent },
+                  ]}>
+                  <Text style={[styles.mobileSheetBadgeText, { color: palette.accentBright }]}>
+                    {mobileSheetOpen ? 'Tutup ▼' : 'Jelajahi ▲'}
+                  </Text>
+                </View>
+              </View>
+            </Pressable>
+
+            {mobileSheetOpen && <View style={styles.mobileSheetBody}>{renderPanelContent()}</View>}
+          </View>
+        )}
 
         {loadingMap && (
           <View
@@ -2145,7 +2297,7 @@ const styles = StyleSheet.create({
     minHeight: 0,
   },
   sidebar: {
-    width: 315,
+    width: 305,
     backgroundColor: '#0B1320',
     borderRightWidth: 1,
     borderRightColor: 'rgba(56, 189, 248, 0.14)',
@@ -2167,6 +2319,16 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderWidth: 1,
     borderColor: 'rgba(148, 163, 184, 0.18)',
+  },
+  searchCardMobile: {
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
+  },
+  searchActionBtn: {
+    paddingLeft: 6,
+    paddingVertical: 2,
   },
   searchInput: {
     flex: 1,
@@ -2447,6 +2609,80 @@ const styles = StyleSheet.create({
     zIndex: 20,
     gap: 8,
     alignItems: 'flex-start',
+  },
+  mapTopOverlayMobile: {
+    top: 10,
+    left: 10,
+    right: 10,
+    alignItems: 'stretch',
+    gap: 7,
+  },
+  filterPillsScroll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingRight: 16,
+  },
+  mobileSheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopWidth: 1,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    zIndex: 30,
+    boxShadow: '0 -10px 30px rgba(0, 0, 0, 0.35)',
+  },
+  mobileSheetCollapsed: {
+    height: 70,
+  },
+  mobileSheetExpanded: {
+    height: '52%',
+  },
+  mobileSheetHeader: {
+    paddingHorizontal: 14,
+    paddingTop: 7,
+    paddingBottom: 10,
+    gap: 6,
+  },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 999,
+    alignSelf: 'center',
+    opacity: 0.45,
+  },
+  mobileSheetSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  mobileSheetTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  mobileSheetSub: {
+    fontSize: 11.5,
+    marginTop: 1,
+  },
+  mobileSheetBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  mobileSheetBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  mobileSheetBody: {
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    gap: 8,
+    minHeight: 0,
   },
   breadcrumbBar: {
     flexDirection: 'row',

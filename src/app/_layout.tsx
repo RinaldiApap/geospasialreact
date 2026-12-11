@@ -36,7 +36,15 @@ const TaliabuLightTheme = {
 };
 
 function ThemedApp() {
-  const { themeMode } = useGeo();
+  const { themeMode, palette } = useGeo();
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.documentElement.style.colorScheme = themeMode;
+      document.documentElement.style.backgroundColor = palette.bgPage;
+      document.body.style.backgroundColor = palette.bgPage;
+    }
+  }, [themeMode, palette.bgPage]);
 
   return (
     <ThemeProvider value={themeMode === 'dark' ? TaliabuDarkTheme : TaliabuLightTheme}>

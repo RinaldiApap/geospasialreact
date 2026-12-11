@@ -499,7 +499,7 @@ const styles = StyleSheet.create({
   },
   content: {
     alignItems: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     paddingBottom: 48,
   },
   webPadding: {
@@ -719,7 +719,7 @@ const styles = StyleSheet.create({
   },
   colCard: {
     flex: 1,
-    minWidth: 320,
+    minWidth: 280,
   },
   statLine: {
     gap: 5,

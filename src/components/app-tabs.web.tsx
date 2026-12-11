@@ -9,7 +9,7 @@ import {
   type TabListProps,
 } from 'expo-router/ui';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useGeo, type AreaUnit } from '@/context/GeoContext';
 
@@ -21,12 +21,12 @@ export default function AppTabs() {
         <CustomTabList>
           <TabTrigger name="index" href="/" asChild>
             <TabButton icon="map-outline" activeIcon="map">
-              Peta Interaktif
+              Peta
             </TabButton>
           </TabTrigger>
           <TabTrigger name="statistik" href="/statistik" asChild>
             <TabButton icon="stats-chart-outline" activeIcon="stats-chart">
-              Statistik & Data Satuan
+              Statistik
             </TabButton>
           </TabTrigger>
         </CustomTabList>
@@ -44,11 +44,15 @@ type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> &
 
 export function TabButton({ children, isFocused, icon, activeIcon, ...props }: TabButtonProps) {
   const { palette } = useGeo();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 640;
+
   return (
     <Pressable
       {...props}
       style={({ pressed }) => [
         styles.tabBtn,
+        isCompact && styles.tabBtnCompact,
         isFocused
           ? { backgroundColor: palette.accent, borderColor: palette.accentBright }
           : { backgroundColor: palette.bgElevated, borderColor: palette.border },
@@ -72,50 +76,69 @@ export function TabButton({ children, isFocused, icon, activeIcon, ...props }: T
 }
 
 export function CustomTabList(props: TabListProps) {
-  const { unit, setUnit, is3D, setIs3D, sidebarOpen, toggleSidebar, themeMode, toggleThemeMode, palette } =
-    useGeo();
+  const {
+    unit,
+    setUnit,
+    is3D,
+    setIs3D,
+    sidebarOpen,
+    toggleSidebar,
+    themeMode,
+    setThemeMode,
+    palette,
+  } = useGeo();
   const pathname = usePathname();
   const isMapPage = pathname === '/' || pathname === '/index';
+  const { width } = useWindowDimensions();
+  const isMobile = width < 720;
+  const isDesktop = width >= 960;
 
   return (
     <View
       {...props}
       style={[
         styles.headerBar,
+        isMobile && styles.headerBarMobile,
         { backgroundColor: palette.bgSurface, borderBottomColor: palette.border },
       ]}>
       {/* Left: Brand + Primary Tabs */}
-      <View style={styles.leftGroup}>
+      <View style={[styles.leftGroup, isMobile && { gap: 8 }]}>
         <View style={styles.brandGroup}>
           <View style={[styles.brandBadge, { backgroundColor: palette.accent }]}>
-            <Ionicons name="compass" size={17} color={palette.accentTextOn} />
+            <Ionicons name="compass" size={16} color={palette.accentTextOn} />
           </View>
           <View>
             <View style={styles.brandTitleRow}>
               <Text style={[styles.brandTitle, { color: palette.textPrimary }]}>GeoTaliabu</Text>
-              <View
-                style={[
-                  styles.rbiBadge,
-                  {
-                    backgroundColor:
-                      themeMode === 'dark' ? 'rgba(20, 184, 166, 0.15)' : 'rgba(13, 148, 136, 0.1)',
-                    borderColor: palette.borderAccent,
-                  },
-                ]}>
-                <Text style={[styles.rbiBadgeText, { color: palette.accentBright }]}>RBI-50K</Text>
-              </View>
+              {!isMobile && (
+                <View
+                  style={[
+                    styles.rbiBadge,
+                    {
+                      backgroundColor:
+                        themeMode === 'dark'
+                          ? 'rgba(20, 184, 166, 0.15)'
+                          : 'rgba(13, 148, 136, 0.1)',
+                      borderColor: palette.borderAccent,
+                    },
+                  ]}>
+                  <Text style={[styles.rbiBadgeText, { color: palette.accentBright }]}>RBI-50K</Text>
+                </View>
+              )}
             </View>
-            <Text style={[styles.brandSub, { color: palette.textMuted }]}>
-              Kabupaten Pulau Taliabu, Provinsi Maluku Utara
-            </Text>
+            {isDesktop && (
+              <Text style={[styles.brandSub, { color: palette.textMuted }]}>
+                Kabupaten Pulau Taliabu, Provinsi Maluku Utara
+              </Text>
+            )}
           </View>
         </View>
 
         <View style={styles.tabsRow}>{props.children}</View>
       </View>
 
-      {/* Right: 2D/3D + Unit Selector + Theme Toggle + Panel Toggle */}
-      <View style={styles.rightControls}>
+      {/* Right: 2D/3D + Unit (desktop) + Explicit Dark/Light + Panel Toggle (desktop) */}
+      <View style={[styles.rightControls, isMobile && { gap: 5 }]}>
         {isMapPage && (
           <View
             style={[
@@ -149,53 +172,90 @@ export function CustomTabList(props: TabListProps) {
           </View>
         )}
 
+        {!isMobile && (
+          <View
+            style={[
+              styles.unitGroup,
+              { backgroundColor: palette.bgElevated, borderColor: palette.border },
+            ]}>
+            <Text style={[styles.unitPrefix, { color: palette.textMuted }]}>Satuan:</Text>
+            {(
+              [
+                ['km2', 'km²'],
+                ['ha', 'Hektar'],
+                ['m2', 'm²'],
+              ] as [AreaUnit, string][]
+            ).map(([val, lbl]) => (
+              <Pressable
+                key={val}
+                onPress={() => setUnit(val)}
+                style={[styles.segBtn, unit === val && { backgroundColor: palette.accent }]}>
+                <Text
+                  style={[
+                    styles.segText,
+                    { color: unit === val ? palette.accentTextOn : palette.textMuted },
+                    unit === val && { fontWeight: '700' },
+                  ]}>
+                  {lbl}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
+        {/* Explicit Dark | Light segmented toggle */}
         <View
           style={[
-            styles.unitGroup,
+            styles.segmentedGroup,
             { backgroundColor: palette.bgElevated, borderColor: palette.border },
           ]}>
-          <Text style={[styles.unitPrefix, { color: palette.textMuted }]}>Satuan:</Text>
-          {(
-            [
-              ['km2', 'km²'],
-              ['ha', 'Hektar'],
-              ['m2', 'm²'],
-            ] as [AreaUnit, string][]
-          ).map(([val, lbl]) => (
-            <Pressable
-              key={val}
-              onPress={() => setUnit(val)}
-              style={[styles.segBtn, unit === val && { backgroundColor: palette.accent }]}>
+          <Pressable
+            onPress={() => setThemeMode('dark')}
+            style={[
+              styles.themeSegBtn,
+              themeMode === 'dark' && { backgroundColor: '#1E293B' },
+            ]}>
+            <Ionicons
+              name="moon"
+              size={13}
+              color={themeMode === 'dark' ? '#FBBF24' : palette.textMuted}
+            />
+            {!isMobile && (
               <Text
                 style={[
                   styles.segText,
-                  { color: unit === val ? palette.accentTextOn : palette.textMuted },
-                  unit === val && { fontWeight: '700' },
+                  { color: themeMode === 'dark' ? '#F8FAFC' : palette.textMuted },
+                  themeMode === 'dark' && { fontWeight: '700' },
                 ]}>
-                {lbl}
+                Dark
               </Text>
-            </Pressable>
-          ))}
+            )}
+          </Pressable>
+          <Pressable
+            onPress={() => setThemeMode('light')}
+            style={[
+              styles.themeSegBtn,
+              themeMode === 'light' && { backgroundColor: '#FEF3C7' },
+            ]}>
+            <Ionicons
+              name="sunny"
+              size={13}
+              color={themeMode === 'light' ? '#D97706' : palette.textMuted}
+            />
+            {!isMobile && (
+              <Text
+                style={[
+                  styles.segText,
+                  { color: themeMode === 'light' ? '#92400E' : palette.textMuted },
+                  themeMode === 'light' && { fontWeight: '700' },
+                ]}>
+                Light
+              </Text>
+            )}
+          </Pressable>
         </View>
 
-        {/* Dark / Light Mode Toggle */}
-        <Pressable
-          onPress={toggleThemeMode}
-          style={[
-            styles.themeBtn,
-            { backgroundColor: palette.bgElevated, borderColor: palette.border },
-          ]}>
-          <Ionicons
-            name={themeMode === 'dark' ? 'moon' : 'sunny'}
-            size={14}
-            color={themeMode === 'dark' ? '#FBBF24' : '#D97706'}
-          />
-          <Text style={[styles.themeBtnText, { color: palette.textSecondary }]}>
-            {themeMode === 'dark' ? 'Dark' : 'Light'}
-          </Text>
-        </Pressable>
-
-        {isMapPage && (
+        {isMapPage && !isMobile && (
           <Pressable
             onPress={toggleSidebar}
             style={[
@@ -230,40 +290,43 @@ const styles = StyleSheet.create({
   headerBar: {
     width: '100%',
     borderBottomWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
     gap: 10,
     zIndex: 40,
+  },
+  headerBarMobile: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 6,
   },
   leftGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 14,
+    gap: 12,
   },
   brandGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   brandBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
   },
   brandTitle: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
     letterSpacing: -0.2,
   },
@@ -285,31 +348,34 @@ const styles = StyleSheet.create({
   tabsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   tabBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 13,
-    borderRadius: 10,
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+    borderRadius: 9,
     borderWidth: 1,
   },
+  tabBtnCompact: {
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+  },
   tabText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
   },
   rightControls: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
+    gap: 7,
   },
   segmentedGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 10,
+    borderRadius: 9,
     padding: 3,
     borderWidth: 1,
     gap: 2,
@@ -317,50 +383,45 @@ const styles = StyleSheet.create({
   unitGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 10,
+    borderRadius: 9,
     padding: 3,
-    paddingLeft: 9,
+    paddingLeft: 8,
     borderWidth: 1,
-    gap: 3,
+    gap: 2,
   },
   unitPrefix: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '600',
-    marginRight: 3,
+    marginRight: 2,
   },
   segBtn: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  themeSegBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
   },
   segText: {
     fontSize: 11.5,
     fontWeight: '600',
   },
-  themeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderWidth: 1,
-  },
-  themeBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
   panelToggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    borderRadius: 10,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderWidth: 1,
   },
   panelToggleText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
   },
   pressed: {
