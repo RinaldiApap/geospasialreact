@@ -1,9 +1,108 @@
 :root {
   --font-display:
-    Spline Sans, Inter, ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji,
-    Segoe UI Symbol, Noto Color Emoji;
+    'Plus Jakarta Sans', Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
   --font-rounded: 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif;
   --font-serif: Georgia, 'Times New Roman', serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-display);
+  background-color: #070d17;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.32);
+  border-radius: 999px;
+}
+
+/* Dark-mode MapLibre GL Popup */
+.taliabu-popup-dark .maplibregl-popup-tip {
+  border-top-color: #0f1826 !important;
+  border-bottom-color: #0f1826 !important;
+}
+
+.taliabu-popup-dark .maplibregl-popup-content {
+  padding: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0f1826;
+  color: #f8fafc;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(45, 212, 191, 0.28);
+  min-width: 280px;
+  max-width: 350px;
+  font-family: var(--font-display);
+}
+
+.taliabu-popup-dark .maplibregl-popup-close-button {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  top: 8px;
+  right: 8px;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.55);
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  cursor: pointer;
+}
+
+/* Light-mode MapLibre GL Popup */
+.taliabu-popup-light .maplibregl-popup-tip {
+  border-top-color: #ffffff !important;
+  border-bottom-color: #ffffff !important;
+}
+
+.taliabu-popup-light .maplibregl-popup-content {
+  padding: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.2);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  min-width: 280px;
+  max-width: 350px;
+  font-family: var(--font-display);
+}
+
+.taliabu-popup-light .maplibregl-popup-close-button {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  top: 8px;
+  right: 8px;
+  color: #ffffff;
+  background: rgba(15, 23, 42, 0.28);
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  cursor: pointer;
+}
+
+.maplibregl-ctrl-attrib {
+  border-radius: 8px !important;
 }

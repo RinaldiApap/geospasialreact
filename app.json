@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "projectgeospasial_rect",
+    "name": "GeoTaliabu — WebGIS Pulau Taliabu",
     "slug": "projectgeospasial_rect",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "projectgeospasialrect",
     "userInterfaceStyle": "automatic",
@@ -20,7 +20,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "server",
+      "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
