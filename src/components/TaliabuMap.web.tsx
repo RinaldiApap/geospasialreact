@@ -10,7 +10,7 @@ import {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -180,7 +180,7 @@ function buildInitialStyle(): StyleSpecification {
         type: 'raster',
         tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
         tileSize: 256,
-        attribution: '© OpenStreetMap contributors',
+        attribution: 'Peta Jalan (OSM)',
       },
       'esri-sat': {
         type: 'raster',
@@ -188,7 +188,7 @@ function buildInitialStyle(): StyleSpecification {
           'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
         ],
         tileSize: 256,
-        attribution: '© Esri World Imagery',
+        attribution: 'Citra Satelit (ESRI)',
       },
       'taliabu-dem': {
         type: 'raster-dem',
@@ -617,40 +617,40 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
   themeModeRef.current = themeMode;
   const basemapRef = useRef(basemap);
   basemapRef.current = basemap;
-  const resetFnRef = useRef<() => void>(() => {});
+  const resetFnRef = useRef<() => void>(() => { });
 
   const getPopupColors = () =>
     themeModeRef.current === 'dark'
       ? {
-          bg: '#0F1826',
-          box: '#162235',
-          border: 'rgba(148,163,184,0.16)',
-          text: '#F8FAFC',
-          sub: '#CBD5E1',
-          muted: '#94A3B8',
-          area: '#2DD4BF',
-          pop: '#FBBF24',
-          headerBg: 'linear-gradient(135deg,#0D9488,#0F172A)',
-          headerSub: '#5EEAD4',
-          headerText: '#F8FAFC',
-          btnBg: '#1E293B',
-          btnText: '#2DD4BF',
-        }
+        bg: '#0F1826',
+        box: '#162235',
+        border: 'rgba(148,163,184,0.16)',
+        text: '#F8FAFC',
+        sub: '#CBD5E1',
+        muted: '#94A3B8',
+        area: '#2DD4BF',
+        pop: '#FBBF24',
+        headerBg: 'linear-gradient(135deg,#0D9488,#0F172A)',
+        headerSub: '#5EEAD4',
+        headerText: '#F8FAFC',
+        btnBg: '#1E293B',
+        btnText: '#2DD4BF',
+      }
       : {
-          bg: '#FFFFFF',
-          box: '#F8FAFC',
-          border: '#E2E8F0',
-          text: '#0F172A',
-          sub: '#334155',
-          muted: '#64748B',
-          area: '#0D9488',
-          pop: '#D97706',
-          headerBg: 'linear-gradient(135deg,#0D9488,#0F766E)',
-          headerSub: '#CCFBF1',
-          headerText: '#FFFFFF',
-          btnBg: '#F1F5F9',
-          btnText: '#0F766E',
-        };
+        bg: '#FFFFFF',
+        box: '#F8FAFC',
+        border: '#E2E8F0',
+        text: '#0F172A',
+        sub: '#334155',
+        muted: '#64748B',
+        area: '#0D9488',
+        pop: '#D97706',
+        headerBg: 'linear-gradient(135deg,#0D9488,#0F766E)',
+        headerSub: '#CCFBF1',
+        headerText: '#FFFFFF',
+        btnBg: '#F1F5F9',
+        btnText: '#0F766E',
+      };
 
   const closePopup = useCallback(() => {
     if (popupRef.current) {
@@ -1513,32 +1513,32 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
   const activeRegionLabel = selectedDesa
     ? 'DESA / KOTA AKTIF'
     : selectedKec
-    ? 'KECAMATAN AKTIF'
-    : 'KABUPATEN AKTIF';
+      ? 'KECAMATAN AKTIF'
+      : 'KABUPATEN AKTIF';
 
   const activeRegionName = selectedDesa
     ? selectedDesa.nama
     : selectedKec
-    ? `Kec. ${selectedKec.nama}`
-    : TALIABU_STATS.kabupaten.nama;
+      ? `Kec. ${selectedKec.nama}`
+      : TALIABU_STATS.kabupaten.nama;
 
   const activePopulation = selectedDesa
     ? selectedDesa.penduduk
     : selectedKec
-    ? selectedKec.penduduk
-    : TALIABU_STATS.kabupaten.penduduk;
+      ? selectedKec.penduduk
+      : TALIABU_STATS.kabupaten.penduduk;
 
   const activeAreaKm2 = selectedDesa
     ? selectedDesa.luas_km2
     : selectedKec
-    ? selectedKec.luas_rbi_km2
-    : TALIABU_STATS.kabupaten.luasRbiKm2;
+      ? selectedKec.luas_rbi_km2
+      : TALIABU_STATS.kabupaten.luasRbiKm2;
 
   const activeBadge = selectedDesa
     ? `${fmtDec(selectedDesa.elevasi_m, 0)} m`
     : selectedKec
-    ? `${selectedKec.jumlah_desa} desa`
-    : `${fmtDec(TALIABU_STATS.kabupaten.kepadatan, 1)}/km²`;
+      ? `${selectedKec.jumlah_desa} desa`
+      : `${fmtDec(TALIABU_STATS.kabupaten.kepadatan, 1)}/km²`;
 
   const renderSearchBox = () => (
     <View style={styles.sidebarSearchWrap}>
@@ -1724,71 +1724,71 @@ export default function TaliabuMapWeb({ initialKecId }: { initialKecId?: string 
           <View style={styles.regionList}>
             {selectedKec
               ? activeKecDesaList.map((d) => {
-                  const isSel = selectedDesa?.id === d.id;
-                  return (
-                    <Pressable
-                      key={d.id}
-                      onPress={() => {
-                        zoomToDesa(d);
-                        if (isCompact) setMobileSheetOpen(false);
-                      }}
-                      style={({ pressed }) => [
-                        styles.regionRow,
-                        {
-                          backgroundColor: palette.bgElevated,
-                          borderColor: isSel ? palette.accentBright : palette.border,
-                        },
-                        pressed && { opacity: 0.85 },
-                      ]}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.regionRowTitle, { color: palette.textPrimary }]}>
-                          {d.nama}
-                        </Text>
-                        <Text style={[styles.regionRowSub, { color: palette.textMuted }]}>
-                          {d.tipe} · {fmtDec(d.elevasi_m, 0)} m dpl
-                        </Text>
-                      </View>
-                      <View style={styles.regionRowRight}>
-                        <Text style={[styles.regionRowArea, { color: palette.accentBright }]}>
-                          {formatAreaValue(d.luas_km2, unit)}
-                        </Text>
-                        <Text style={[styles.regionRowPop, { color: palette.popAccent }]}>
-                          {fmtInt(d.penduduk)} jiwa
-                        </Text>
-                      </View>
-                    </Pressable>
-                  );
-                })
-              : TALIABU_STATS.kecamatan.map((k) => (
+                const isSel = selectedDesa?.id === d.id;
+                return (
                   <Pressable
-                    key={k.id}
+                    key={d.id}
                     onPress={() => {
-                      zoomToKecamatan(k);
+                      zoomToDesa(d);
                       if (isCompact) setMobileSheetOpen(false);
                     }}
                     style={({ pressed }) => [
                       styles.regionRow,
-                      { backgroundColor: palette.bgElevated, borderColor: palette.border },
+                      {
+                        backgroundColor: palette.bgElevated,
+                        borderColor: isSel ? palette.accentBright : palette.border,
+                      },
                       pressed && { opacity: 0.85 },
                     ]}>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.regionRowTitle, { color: palette.textPrimary }]}>
-                        Kec. {k.nama}
+                        {d.nama}
                       </Text>
                       <Text style={[styles.regionRowSub, { color: palette.textMuted }]}>
-                        Kota {k.ibukota} · {k.jumlah_desa} desa
+                        {d.tipe} · {fmtDec(d.elevasi_m, 0)} m dpl
                       </Text>
                     </View>
                     <View style={styles.regionRowRight}>
                       <Text style={[styles.regionRowArea, { color: palette.accentBright }]}>
-                        {formatAreaValue(k.luas_rbi_km2, unit)}
+                        {formatAreaValue(d.luas_km2, unit)}
                       </Text>
                       <Text style={[styles.regionRowPop, { color: palette.popAccent }]}>
-                        {fmtInt(k.penduduk)} jiwa
+                        {fmtInt(d.penduduk)} jiwa
                       </Text>
                     </View>
                   </Pressable>
-                ))}
+                );
+              })
+              : TALIABU_STATS.kecamatan.map((k) => (
+                <Pressable
+                  key={k.id}
+                  onPress={() => {
+                    zoomToKecamatan(k);
+                    if (isCompact) setMobileSheetOpen(false);
+                  }}
+                  style={({ pressed }) => [
+                    styles.regionRow,
+                    { backgroundColor: palette.bgElevated, borderColor: palette.border },
+                    pressed && { opacity: 0.85 },
+                  ]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.regionRowTitle, { color: palette.textPrimary }]}>
+                      Kec. {k.nama}
+                    </Text>
+                    <Text style={[styles.regionRowSub, { color: palette.textMuted }]}>
+                      Kota {k.ibukota} · {k.jumlah_desa} desa
+                    </Text>
+                  </View>
+                  <View style={styles.regionRowRight}>
+                    <Text style={[styles.regionRowArea, { color: palette.accentBright }]}>
+                      {formatAreaValue(k.luas_rbi_km2, unit)}
+                    </Text>
+                    <Text style={[styles.regionRowPop, { color: palette.popAccent }]}>
+                      {fmtInt(k.penduduk)} jiwa
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
           </View>
         </ScrollView>
       ) : (
